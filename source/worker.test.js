@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { quiet, traffic, arrivals } from './src/state.js'
+import { quiet, traffic, arrivals, accountChanges, onlineAccounts, localTime } from './src/state.js'
 
 test('page rename and short reconnects',()=>{
   assert.deepEqual(traffic({'Duel Chess':{a:true},Chess:{b:10}}),{total:2,pages:[['Chess',2]]})
@@ -22,12 +22,18 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
     storage:{local:{get:async()=>structuredClone(state),set:async obj=>Object.assign(state,structuredClone(obj)),remove:async key=>delete state[key]}},
     alarms:{onAlarm:listen('alarm'),get:async()=>scheduled,create:async(name,opt)=>{scheduled=opt;assert.equal(opt.periodInMinutes,0.5)}},
     action:{setBadgeBackgroundColor:async()=>{},setBadgeText:async()=>{}},
-    notifications:{onClicked:listen('click'),getPermissionLevel:async()=>'granted',create:async(id,data)=>notices.push({id,...data}),clear:async()=>{}}
+    notifications:{getAll:async()=>({}),onClicked:listen('click'),getPermissionLevel:async()=>'granted',create:async(id,data)=>notices.push({id,...data}),clear:async()=>{}}
   }
   const owner='NuyMrQIZfeMc0x1mk3eY8CwZsHa2'
-  let presence=null,chats=[],failure=false,uid='other'
+  let presence=null,who=null,chats=[],failure=false,uid='other'
   globalThis.fetch=async(url,options)=>{
     if(url.includes('presence.json')) {reads++;return Response.json(presence)}
+    if(url.includes('whoOnline.json')){
+      assert.equal(uid,owner)
+      assert.match(new URL(url).searchParams.get('auth'),/^mock/)
+      if(who==='denied') return new Response('',{status:403})
+      return Response.json(who)
+    }
     if(url.includes('identitytoolkit.googleapis.com')){
       const now=Math.floor(Date.now()/1000)
       const token='mock.'+Buffer.from(JSON.stringify({sub:uid,iat:now,exp:now+3600,auth_time:now})).toString('base64url')+'.mock'
@@ -58,6 +64,7 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   await Promise.all([listeners.alarm({name:'check'}),send('refresh')])
   assert.equal(reads,before+1)
   assert.deepEqual(notices.map(n=>n.id),['traffic'])
+  assert.match(notices[0].message,/Detected at .*\d+:\d+/)
   const login={name:'mock',password:'dummy'}
   assert.match(await send('login',login),/Only the site owner/)
   uid=owner
@@ -78,6 +85,24 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   await send('refresh')
   assert.deepEqual(notices.map(n=>n.id),['traffic','chat','chat'])
   assert.doesNotMatch(JSON.stringify([state,notices]),/private-|dummy/)
+  const joined=Date.now()-3000
+  who={exampleUID:{n:'BlueFox',p:'Menu',t:joined}}
+  await send('refresh')
+  assert.equal(notices.at(-1).title,'BlueFox came online')
+  assert.ok(notices.at(-1).message.includes(localTime(joined)))
+  assert.equal(state.status.namesError,false)
+  assert.doesNotMatch(JSON.stringify(state),/BlueFox|exampleUID/)
+  who.exampleUID.t=Date.now()
+  who.exampleUID.p='Chess'
+  await send('refresh')
+  assert.equal(notices.length,4)
+  who='denied'
+  await send('refresh')
+  assert.equal(state.status.namesError,true)
+  assert.equal(state.status.trafficError,false)
+  who={otherUID:{n:'GreenFox',p:'Menu',t:Date.now()}}
+  await send('refresh')
+  assert.equal(notices.at(-1).title,'GreenFox came online')
   await send('save',{prefs:{...state.prefs,sound:false}})
   await send('test')
   assert.equal(notices.at(-1).id,'test')
@@ -90,6 +115,7 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   await send('logout')
   assert.equal(state.status.connected,false)
   assert.equal(state.status.keys,undefined)
+  assert.equal(state.status.accounts,undefined)
 })
 
 test('popup refreshes on open and every five seconds without overlapping',async()=>{
@@ -110,4 +136,18 @@ test('popup refreshes on open and every five seconds without overlapping',async(
   finish('')
   await next
   assert.deepEqual(requests,['open','refresh'])
+})
+
+test('account arrivals skip existing users, stale records, heartbeats and short reconnects',async()=>{
+  const t=500000
+  const a=await onlineAccounts({a:{n:'Player1',t}})
+  const both=await onlineAccounts({a:{n:'Player1',t:t+45000},b:{n:'Player2',t:t+45000},
+    c:{n:'Player3',t:0},d:{n:'Player4',t:t+44000}})
+  const first=accountChanges(null,a,t)
+  assert.equal(first.fresh.length,0)
+  const second=accountChanges(first.snapshot,both,t+45000)
+  assert.deepEqual(second.fresh.map(a=>a.name),['Player2','Player4'])
+  const absent=accountChanges(second.snapshot,[],t+50000)
+  assert.equal(accountChanges(absent.snapshot,a,t+60000).fresh.length,0)
+  assert.equal(accountChanges(absent.snapshot,a,t+80000).fresh.length,1)
 })

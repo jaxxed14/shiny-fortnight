@@ -1,7 +1,7 @@
 import '../../Jaxxed/updates.js'
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth/web-extension'
-import { traffic, questions, arrivals, quiet } from './state.js'
+import { traffic, questions, arrivals, quiet, onlineAccounts, accountChanges, localTime } from './state.js'
 
 const auth = initializeAuth(initializeApp({
   apiKey:'AIzaSyC7_n5f5x1a1bz8Cko_3E7nzhX4sBp362w',
@@ -32,24 +32,51 @@ async function notify(id,title,message,sound) {
   return chrome.notifications.create(id,{type:'basic',iconUrl:'icon.png',title,message,priority:2,requireInteraction:true,silent:!sound})
 }
 
+async function readOnline(user) {
+  const token=await user.getIdToken()
+  const data=await read('https://jaxxedarchive-default-rtdb.firebaseio.com/whoOnline.json?auth='+encodeURIComponent(token))
+  return onlineAccounts(data)
+}
+
 async function check() {
   await auth.authStateReady()
   const {prefs:p=defaults, status:old={}} = await db.get(['prefs','status'])
   const user = auth.currentUser
   const connected = user?.uid === owner
-  const [site, ai] = await Promise.allSettled([
+  const named=connected && p.online
+  const [site, ai, accounts] = await Promise.allSettled([
     read('https://jaxxedarchive-default-rtdb.firebaseio.com/presence.json').then(traffic),
-    connected && p.ai ? inbox(user) : null
+    connected && p.ai ? inbox(user) : null,
+    named ? readOnline(user) : null
   ])
   const now = Date.now()
   const status = {...old,connected,checked:now, trafficError:site.status==='rejected',
     aiError:ai.status==='rejected', blocked:await chrome.notifications.getPermissionLevel() !== 'granted'}
   const alerts = []
+  status.namesError=accounts.status==='rejected'
+  if(!named) delete status.accounts
   if (!status.trafficError) {
     const {increased,samples} = arrivals(old,site.value,now)
     Object.assign(status,site.value,{samples})
-    if (p.online && increased && status.total >= p.minimum)
-      alerts.push(['traffic','Someone is active',status.total+' online on Jaxxed'])
+    let fresh=[]
+    if(named && !status.namesError){
+      let changes=accountChanges(old.accounts,accounts.value,now)
+      // Presence is published before the sign-in record. Allow it to arrive.
+      if(increased && !changes.fresh.length && old.accounts){
+        await new Promise(resolve=>setTimeout(resolve,1200))
+        try { changes=accountChanges(old.accounts,await readOnline(user),Date.now()) } catch {}
+      }
+      status.accounts=changes.snapshot
+      fresh=changes.fresh
+    }
+    if(p.online && status.total>=p.minimum){
+      for(const {name,time,id} of fresh){
+        alerts.push(['account-'+id,name+' came online',
+          'First seen at '+localTime(time)+' · '+status.total+' online on Jaxxed'])
+      }
+      if(increased && !fresh.length)
+        alerts.push(['traffic','Someone came online','Detected at '+localTime(now)+' · '+status.total+' online on Jaxxed'])
+    }
   }
   if (ai.value) {
     const previous = new Set(old.keys || [])
@@ -77,7 +104,7 @@ async function handle(m) {
     const {user} = await signInWithEmailAndPassword(auth,email,m.password)
     if (user.uid !== owner) {
       await signOut(auth)
-      return 'Only the site owner can connect this inbox.'
+      return 'Only the site owner can connect admin alerts.'
     }
     const {prefs=defaults} = await db.get('prefs')
     await db.set({prefs:{...prefs,ai:true}})
@@ -85,6 +112,8 @@ async function handle(m) {
   if (m.type==='logout') {
     await signOut(auth)
     await chrome.notifications.clear('chat')
+    const active=await chrome.notifications.getAll()
+    await Promise.all(Object.keys(active).filter(id=>id.startsWith('account-')).map(id=>chrome.notifications.clear(id)))
     await db.remove('status')
   }
   if (m.type==='save') await db.set({prefs:m.prefs})

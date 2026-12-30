@@ -36,3 +36,31 @@ export function quiet(p, date) {
   const a = minutes(p.start), b = minutes(p.end)
   return p.quiet && (a < b ? t >= a && t < b : t >= a || t < b)
 }
+
+// whoOnline is keyed by account. Its timestamp is rewritten on each heartbeat.
+// Store only hashed IDs and recent observation times, never a username history.
+export async function onlineAccounts(value){
+  if(value !== null && (!value || Array.isArray(value) || typeof value!=='object')) throw Error()
+  const rows=Object.entries(value || {}).filter(([,v])=>
+    typeof v?.n==='string' && /^[a-z0-9_]{3,14}$/i.test(v.n) && Number.isFinite(v.t))
+  return Promise.all(rows.map(async ([uid,v])=>{
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid))
+    return {id:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join(''),name:v.n,time:v.t}
+  }))
+}
+
+export function accountChanges(previous,accounts,now){
+  const recent=new Map((previous?.seen || []).filter(([,last])=>last===previous.checked || now-last<=20000))
+  const fresh=[]
+  const baseline=!previous || now-previous.checked>=150000
+  for(const account of accounts){
+    if(Math.abs(now-account.time)>=150000) continue
+    if(!baseline && !recent.has(account.id)) fresh.push(account)
+    recent.set(account.id,now)
+  }
+  return {fresh,snapshot:{checked:now,seen:[...recent]}}
+}
+
+export function localTime(time){
+  return new Date(time).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})
+}
