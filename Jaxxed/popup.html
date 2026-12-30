@@ -19,6 +19,23 @@
 <button class="primary">Connect account</button>
 </form>
 <button id="logout" hidden>Disconnect owner account</button>
+<details id="phonePanel"><summary>Phone alerts · ntfy <span id="phoneState">Off</span></summary>
+<div class="phoneBody">
+<p>Subscribe to the same topic in the ntfy iPhone app on <b>ntfy.sh</b>. Anyone who knows the topic can read or publish alerts. Use a random name.</p>
+<label for="phoneTopic">Topic name</label>
+<input id="phoneTopic" type="text" placeholder="Enter or generate a topic" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off">
+<div class="phoneActions"><button id="phoneGenerate">Generate</button><button id="phoneCopy">Copy topic</button></div>
+<label>Forward alerts to ntfy.sh<input type="checkbox" data-phone="enabled"></label>
+<label>Online activity<input type="checkbox" data-phone="online" checked></label>
+<label>New AI questions<input type="checkbox" data-phone="ai" checked></label>
+<label>Include usernames on ntfy<input type="checkbox" data-phone="names"></label>
+<label>High priority<input type="checkbox" data-phone="high" checked></label>
+<label>Phone quiet hours<input type="checkbox" data-phone="quiet"></label>
+<div class="phoneTimes"><input type="time" aria-label="Start quiet hours" data-phone="start" value="22:00"> to <input type="time" aria-label="End quiet hours" data-phone="end" value="08:00"></div>
+<p>Uses your PC’s local time. Test alerts skip quiet hours. Your main alert preferences also apply. AI alerts include counts only.</p>
+<div class="phoneActions"><button id="phoneSave">Save</button><button id="phoneTest" disabled>Test phone alert</button></div>
+<p id="phoneFeedback" role="status"></p>
+</div></details>
 <details><summary>Alert preferences</summary>
 <form id="prefs" method="post">
 <label>Someone comes online<input type="checkbox" name="online"></label>

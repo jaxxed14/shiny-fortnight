@@ -1,3 +1,4 @@
+import {phoneAlerts} from './phone.js'
 import '../../Jaxxed/updates.js'
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth/web-extension'
@@ -86,12 +87,21 @@ async function check() {
     status.keys = ai.value
   } else if (!connected || !p.ai) delete status.keys
 
-  if (!quiet(p,new Date(now)) && !status.blocked) {
+  const allowed=!quiet(p,new Date(now))
+  if (allowed && !status.blocked) {
     for (const args of alerts) {
       try { await notify(...args,p.sound) } catch { status.blocked=true }
     }
   }
   await db.set({status,prefs:p})
+  if(allowed && alerts.length){
+    const events=alerts.map(([id,title,text])=>({
+      kind:id==='chat'?'ai':'online',
+      name:id.startsWith('account-')?title.replace(/ came online$/,''):'',
+      text
+    }))
+    await phoneAlerts(events,'Jaxxed Admin').catch(()=>{})
+  }
   const pending = !status.aiError && status.keys?.length
   await chrome.action.setBadgeBackgroundColor({color:pending?'#7842cb':'#126851'})
   await chrome.action.setBadgeText({text:p.badge ? pending ? String(pending) : status.trafficError ? '?' : String(status.total) : ''})
@@ -99,6 +109,7 @@ async function check() {
 
 async function handle(m) {
   await auth.authStateReady()
+  if (m.type==='phoneTest') return phoneAlerts([],'Jaxxed Admin',true)
   if (m.type==='login') {
     const email = m.name.trim().toLowerCase()+'@players.inkriot.example'
     const {user} = await signInWithEmailAndPassword(auth,email,m.password)

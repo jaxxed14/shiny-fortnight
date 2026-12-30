@@ -32,3 +32,13 @@ go build -trimpath -buildvcs=false -ldflags="-s -w -H=windowsgui" -o "Check upda
 ```
 
 Run `go test ./updater` and `node --test reload.test.cjs` for updater checks. The additional Wooting tests use Playwright with Linux Chromium and a local order.js. They mock the order page.
+
+## Optional iPhone notifications
+
+Open **Phone alerts · ntfy** in either extension. Generate a random topic, subscribe to that exact name on ntfy.sh in the ntfy app and allow notifications on your phone. Enable forwarding, save and use **Test phone alert**. To share the subscription, copy the same topic into the other extension and enable forwarding there too. Settings stay local to each Chrome profile and extension.
+
+Anyone who knows the name of an unreserved public topic can read or publish messages. Keep the name out of screenshots and repositories. The ntfy server receives and may cache alert summaries. Wooting sends stage and delivery changes. Jaxxed sends online times and counts or question counts, with usernames optional and question content excluded.
+
+Keep the PC awake and Chrome running. Phone quiet hours use PC time. Jaxxed also respects its main alert filters and quiet hours. Manual phone tests bypass quiet hours. High priority still respects iOS notification settings. A successful test confirms server acceptance only. Failed phone alerts are not retried and do not cancel desktop alerts.
+
+Run npm test in source to regenerate the shared phone code in both extensions and test forwarding. Run node --test phone-panel.test.cjs from the repository root with Playwright and Linux Chromium for the popup controls.

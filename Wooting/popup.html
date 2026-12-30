@@ -86,6 +86,20 @@ details small{margin:8px 0}
   #test:hover svg,#test[aria-busy=true] svg{transform-origin:50% 18%;animation:ring .48s ease-in-out}
   .changed{animation:update .55s var(--ease)}
 }
+#phonePanel{--phone-accent:var(--accent,#a68aff);--phone-line:var(--line,#393949)}
+#phoneState{font-size:11px;font-weight:700;margin-left:5px;padding:2px 7px;color:var(--ink,#fff);border:1px solid var(--phone-line);border-radius:8px}
+.phoneBody{padding:0 4px 8px;font-size:13px}
+.phoneBody p{color:var(--muted,#c2c1d1);line-height:1.4;font-size:12px;margin:9px 0}
+.phoneBody label,.phoneActions,.phoneTimes{display:flex;justify-content:space-between;align-items:center;margin:9px 0;gap:7px}
+.phoneBody input:not([type=checkbox]),.phoneActions button{border-radius:8px;border:1px solid var(--phone-line);background:var(--panel,#24242e);color:inherit;padding:8px;min-width:0;font-size:13px}
+.phoneBody input[type=checkbox]{accent-color:var(--phone-accent);width:16px;height:16px;margin:0}
+.phoneBody input[type=time],.phoneActions button{flex:1;justify-content:center}
+#phoneTopic{width:100%;font-family:monospace}
+#phoneSave{background:var(--phone-accent);color:#14141d}
+#phoneFeedback:empty{display:none}
+
+summary{padding-block:4px}.hero{min-height:112px;padding-block:17px 11px}#phonePanel summary{padding-block:3px}
+#phoneState{margin-right:auto}
 </style>
 <header><div class="group"><svg id="logo" viewBox="0 0 59 37" aria-label="Wooting" role="img"><g><path d="M0.247375 0V36.6077H59V0H0.247375ZM54.0048 31.8223H5.24254V4.78531H54.0048V31.8223Z" fill="currentColor"></path><path d="M46.1458 26.5585L48.6529 10.5277H41.7548L40.5012 19.6198H33.439V10.5277H26.3031V19.6198H18.7461L17.4902 10.5277H10.5945L13.1016 26.5585H46.1458Z" fill="currentColor"></path></g></svg>Shipment Watch</div>
 <div id="themes" class="group" role="group" aria-label="Color theme">
@@ -105,6 +119,22 @@ details small{margin:8px 0}
 <footer><button id="check"><svg class="icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Check now</button><a id="open" target="_blank" rel="noopener">Open order <svg class="icon" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></footer>
 <details><summary>Shipment history</summary><ol id="history"></ol></details>
 <details><summary>Delivery history</summary><ol id="deliveries"></ol></details>
+<details id="phonePanel"><summary>Phone alerts · ntfy <span id="phoneState">Off</span></summary>
+<div class="phoneBody">
+<p>Subscribe to the same topic in the ntfy iPhone app on <b>ntfy.sh</b>. Anyone who knows the topic can read or publish alerts. Use a random name.</p>
+<label for="phoneTopic">Topic name</label>
+<input id="phoneTopic" type="text" placeholder="Enter or generate a topic" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off">
+<div class="phoneActions"><button id="phoneGenerate">Generate</button><button id="phoneCopy">Copy topic</button></div>
+<label>Forward alerts to ntfy.sh<input type="checkbox" data-phone="enabled"></label>
+<label>Shipment changes<input type="checkbox" data-phone="stage" checked></label>
+<label>Estimated delivery changes<input type="checkbox" data-phone="delivery" checked></label>
+<label>High priority<input type="checkbox" data-phone="high" checked></label>
+<label>Phone quiet hours<input type="checkbox" data-phone="quiet"></label>
+<div class="phoneTimes"><input type="time" aria-label="Start quiet hours" data-phone="start" value="22:00"> to <input type="time" aria-label="End quiet hours" data-phone="end" value="08:00"></div>
+<p>Uses your PC’s local time. Test alerts skip quiet hours. Order links stay on this PC.</p>
+<div class="phoneActions"><button id="phoneSave">Save</button><button id="phoneTest" disabled>Test phone alert</button></div>
+<p id="phoneFeedback" role="status"></p>
+</div></details>
 <details><summary>Check settings</summary>
 <label><input type="checkbox" id="allowTab"> Use a temporary background tab</label>
 <small>Enable this if Wooting blocks hidden checks. Each check opens and closes one tab.</small></details>

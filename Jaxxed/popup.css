@@ -27,3 +27,14 @@ input[type=checkbox]{width:17px;height:17px}
 .primary{background:#7552e2;border-color:#9474ff}
 #result:not(:empty){padding:4px 0 12px;color:#f5d891;font-size:12px}
 footer{margin-top:14px}
+#phonePanel{--phone-accent:var(--accent,#a68aff);--phone-line:var(--line,#393949)}
+#phoneState{font-size:11px;font-weight:700;margin-left:5px;padding:2px 7px;color:var(--ink,#fff);border:1px solid var(--phone-line);border-radius:8px}
+.phoneBody{padding:0 4px 8px;font-size:13px}
+.phoneBody p{color:var(--muted,#c2c1d1);line-height:1.4;font-size:12px;margin:9px 0}
+.phoneBody label,.phoneActions,.phoneTimes{display:flex;justify-content:space-between;align-items:center;margin:9px 0;gap:7px}
+.phoneBody input:not([type=checkbox]),.phoneActions button{border-radius:8px;border:1px solid var(--phone-line);background:var(--panel,#24242e);color:inherit;padding:8px;min-width:0;font-size:13px}
+.phoneBody input[type=checkbox]{accent-color:var(--phone-accent);width:16px;height:16px;margin:0}
+.phoneBody input[type=time],.phoneActions button{flex:1;justify-content:center}
+#phoneTopic{width:100%;font-family:monospace}
+#phoneSave{background:var(--phone-accent);color:#14141d}
+#phoneFeedback:empty{display:none}
