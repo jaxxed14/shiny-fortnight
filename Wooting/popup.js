@@ -1,12 +1,95 @@
 import {order} from './stage.js'
 const el=id=>document.getElementById(id)
 const stamp=time=>new Date(time).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+// Use local calendar dates. Wooting gives a date or window, without a time of day.
+function dayNumber(year,month,day){
+  const time=Date.UTC(year,month,day)
+  const d=new Date(time)
+  return d.getUTCFullYear()===year && d.getUTCMonth()===month && d.getUTCDate()===day ? time/86400000 : NaN
+}
+
+function deliveryWindow(value,now){
+  const text=value.toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g,'$1')
+    .replace(/[,]/g,'').replace(/\bto\b|[–—−]/g,'-').replace(/\s+/g,' ').trim()
+  const months='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+  const part=s=>{
+    s=s.trim()
+    const iso=s.match(/^(\d{4})[-/.](\d\d?)[-/.](\d\d?)$/)
+    if(iso) return {y:+iso[1],m:+iso[2]-1,d:+iso[3]}
+    const us=s.match(/^(\d\d?)\/(\d\d?)\/(\d{4})$/)
+    if(us) return {y:+us[3],m:+us[1]-1,d:+us[2]}
+    const y=s.match(/\b(\d{4})$/)
+    if(y) s=s.slice(0,y.index).trim()
+    const match=s.match(/^(?:(\d\d?)\s*([a-z]+)?|([a-z]+)\s+(\d\d?))$/)
+    if(!match) return null
+    const month=match[2]||match[3]
+    return {y:y?+y[1]:null,m:month?months.indexOf(month.slice(0,3)):null,d:+(match[1]||match[4])}
+  }
+  const parts=text.match(/^\d{4}-\d\d?-\d\d?(?:\s*-\s*\d{4}-\d\d?-\d\d?)?$/)
+    ? text.match(/\d{4}-\d\d?-\d\d?/g) : text.split('-')
+  if(parts.length>2) return null
+  const a=part(parts[0]),b=part(parts.at(-1))
+  if(!a || !b) return null
+  a.m??=b.m
+  b.m??=a.m
+  if(a.m===null || a.m<0 || b.m<0) return null
+  const wrap=Number(a.m>b.m)
+  a.y??=b.y ? b.y-wrap : now.getFullYear()
+  b.y??=a.y+wrap
+  const start=dayNumber(a.y,a.m,a.d),end=dayNumber(b.y,b.m,b.d)
+  if(!(end>=start)) return null
+  const today=dayNumber(now.getFullYear(),now.getMonth(),now.getDate())
+  return [start-today,end-today]
+}
+
+function countdown(value,stage,now=new Date()){
+  if(!value || /\b(delivered|cancelled|canceled|returned)\b/i.test(stage)) return null
+  const range=deliveryWindow(value,now)
+  if(!range) return null
+  const [start,end]=range
+  const traveling=/\b(shipped|in transit|on (?:its|the) way|out for delivery|dispatched|with (?:the )?(?:courier|carrier)|handed (?:over )?to (?:the )?(?:carrier|courier))\b/i.test(stage)
+    && !/\b(?:not (?:yet )?shipped|to (?:our|the) warehouse|ready to be shipped)\b/i.test(stage)
+  const phase=traveling?'On the way':'Until delivery'
+  if(end<0) return ['Delivery estimate','Window passed']
+  if(start<=0) return [traveling?phase:'Delivery estimate',end===0?'Today':end===1?'Today – tomorrow':'Today – '+end+' days']
+  if(start===end) return [phase,start===1?'Tomorrow':start+' days']
+  return [phase,start+'–'+end+' days']
+}
+
+let latestState
+function drawCountdown(){
+  if(!latestState) return
+  const s=latestState
+  const result=countdown(s.deliveries?.[0]?.text,s.history[0]?.text || '')
+  el('countdown').hidden=!result
+  if(!result) return
+  el('phase').textContent=s.deliveryFresh && !s.queued && !s.transition && !s.failed ? result[0] : 'Last estimate'
+  el('remaining').textContent=result[1]
+}
+setInterval(drawCountdown,30000)
+
+function applyTheme(theme){
+  const buttons=[...document.querySelectorAll('[data-pick]')]
+  const name=buttons.some(b=>b.dataset.pick===theme)?theme:'carbon'
+  document.documentElement.dataset.theme=name
+  for(const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.pick===name))
+}
+for(const button of document.querySelectorAll('[data-pick]')){
+  button.onclick=()=>{
+    applyTheme(button.dataset.pick)
+    chrome.storage.local.set({theme:button.dataset.pick})
+  }
+}
+
 el('open').href=order
 async function draw(){
-  const {state:s,allowTab=false}=await chrome.storage.local.get(['state','allowTab'])
+  const {state:s,allowTab=false,theme}=await chrome.storage.local.get(['state','allowTab','theme'])
+  applyTheme(theme)
+  latestState=s
+  drawCountdown()
   el('allowTab').checked=allowTab
   if(!s) return
-  el('label').textContent=s.failed?'CHECK INCOMPLETE':'LATEST STATUS'
+  el('label').textContent=s.failed?'CHECK INCOMPLETE':'CURRENT STAGE'
   el('stage').textContent=s.history[0]?.text || 'Current Stage not found'
   el('time').textContent='Last check · '+stamp(s.checked)
   el('warning').textContent=(s.pending || s.deliveryPending)?'Alert pending. Allow notifications for Chrome.':s.failed?
@@ -31,7 +114,7 @@ async function draw(){
   const stale=!s.deliveryFresh || s.queued || s.transition
   el('deliveryNote').textContent=!latest?'No estimate recorded yet':stale?
     'Last known estimate · '+stamp(latest.time):s.deliveries[1]?
-    'Previously '+s.deliveries[1].text:'Watching for date changes'
+    'Previously '+s.deliveries[1].text:''
   historyList('history',s.history)
   historyList('deliveries',s.deliveries || [])
 }

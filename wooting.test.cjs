@@ -231,12 +231,39 @@ test('popup shows the current and previous estimates plus delivery history',asyn
     await page.evaluate(()=>{
       const state={checked:Date.now(),history:[{text:'Shipment to our warehouse',time:Date.now()}],
         deliveryFresh:true,deliveries:['21 - 25 January 2027','18 - 22 January 2027'].map(text=>({text,time:Date.now()}))}
-      window.chrome.storage={local:{get:async()=>({state}),onChanged:{addListener(){}}}}
+      let theme
+      window.chrome.storage={local:{get:async()=>({state,theme}),set:async value=>{theme=value.theme},onChanged:{addListener(){}}}}
     })
     await page.addScriptTag({content:fs.readFileSync('Wooting/popup.js','utf8').replace(/^import .*$/m,"const order='about:blank'")})
     assert.equal(await page.textContent('#delivery'),'21 - 25 January 2027')
     assert.equal(await page.textContent('#deliveryNote'),'Previously 18 - 22 January 2027')
     assert.equal(await page.locator('#deliveries li').count(),2)
     assert.equal(await page.textContent('#stage'),'Shipment to our warehouse')
+    await page.evaluate(()=>document.fonts.ready)
+    assert.ok(await page.evaluate(()=>document.querySelector('.hero img').naturalWidth>0 && document.fonts.check('700 16px Figtree')))
+    for(const name of ['ghost','ultraviolet','carbon']){
+      await page.click('[data-pick='+name+']')
+      assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),name)
+      assert.equal(await page.evaluate(async()=>(await chrome.storage.local.get()).theme),name)
+      assert.ok((await page.locator('body').boundingBox()).height<=600)
+    }
   }finally{await browser.close()}
+})
+
+test('Countdown handles delivery windows, shipment status and calendar boundaries',()=>{
+  const vm=require('node:vm')
+  const js=require('node:fs').readFileSync('Wooting/popup.js','utf8')
+  const countdown=vm.runInNewContext(js.slice(js.indexOf('function dayNumber'),js.indexOf('let latestState'))+'\ncountdown')
+  const now=new Date(2026,11,29,23,58)
+  const check=(text,stage='Shipment to our warehouse')=>Array.from(countdown(text,stage,now)||[])
+  assert.deepEqual(check('18 - 22 January 2027'),['Until delivery','20–24 days'])
+  assert.deepEqual(check('January 18–22, 2027','Your order has shipped'),['On the way','20–24 days'])
+  assert.deepEqual(check('31 December - 2 January 2027','In transit'),['On the way','2–4 days'])
+  assert.deepEqual(check('Dec 29, 2026','Out for delivery'),['On the way','Today'])
+  assert.deepEqual(check('2026-12-30'),['Until delivery','Tomorrow'])
+  assert.deepEqual(check('28 - 31 December 2026'),['Delivery estimate','Today – 2 days'])
+  assert.deepEqual(check('1 December 2026'),['Delivery estimate','Window passed'])
+  assert.deepEqual(check('31 February 2027'),[])
+  assert.deepEqual(check('18 January 2027','Delivered'),[])
+  assert.deepEqual(check('Loading...'),[])
 })
