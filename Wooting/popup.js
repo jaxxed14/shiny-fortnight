@@ -57,6 +57,12 @@ function countdown(value,stage,now=new Date()){
 }
 
 let latestState
+function highlightChange(id,previous){
+  const node=el(id)
+  if(!previous || previous===node.textContent || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  node.classList.add('changed')
+  node.addEventListener('animationend',()=>node.classList.remove('changed'),{once:true})
+}
 function drawCountdown(){
   if(!latestState) return
   const s=latestState
@@ -64,7 +70,9 @@ function drawCountdown(){
   el('countdown').hidden=!result
   if(!result) return
   el('phase').textContent=s.deliveryFresh && !s.queued && !s.transition && !s.failed ? result[0] : 'Last estimate'
+  const before=el('remaining').textContent
   el('remaining').textContent=result[1]
+  highlightChange('remaining',before)
 }
 setInterval(drawCountdown,30000)
 
@@ -85,6 +93,8 @@ el('open').href=order
 async function draw(){
   const {state:s,allowTab=false,theme}=await chrome.storage.local.get(['state','allowTab','theme'])
   applyTheme(theme)
+  const oldStage=latestState && el('stage').textContent
+  const oldDelivery=latestState && el('delivery').textContent
   latestState=s
   drawCountdown()
   el('allowTab').checked=allowTab
@@ -95,7 +105,6 @@ async function draw(){
   el('warning').textContent=(s.pending || s.deliveryPending)?'Alert pending. Allow notifications for Chrome.':s.failed?
     'Open the order in English, refresh it, then click Check now when Current Stage appears.':''
   if(s.failed && s.unavailable) el('warning').textContent='The hidden order page did not connect. Check your Wooting sign-in or enable the temporary tab in Check settings.'
-  el('check').disabled=false
   el('allowTab').disabled=!!(s.queued || s.transition)
   if(s.transition){
     el('label').textContent='WAITING FOR ORDER DETAILS'
@@ -115,6 +124,8 @@ async function draw(){
   el('deliveryNote').textContent=!latest?'No estimate recorded yet':stale?
     'Last known estimate · '+stamp(latest.time):s.deliveries[1]?
     'Previously '+s.deliveries[1].text:''
+  highlightChange('stage',oldStage)
+  highlightChange('delivery',oldDelivery)
   historyList('history',s.history)
   historyList('deliveries',s.deliveries || [])
 }
@@ -128,11 +139,14 @@ function historyList(id,items){
   }
 }
 async function send(type,text){
-  el('check').disabled=true
+  if(el(type).disabled) return
+  el(type).setAttribute('aria-busy','true')
+  el(type).disabled=true
   el('notice').textContent=type==='test'?'Sending…':'Checking…'
   const ok=await chrome.runtime.sendMessage({type,text}).catch(()=>false)
   el('notice').textContent=ok?(type==='test'?'Test sent. If hidden, enable notification banners for Google Chrome in Windows Settings and check Do not disturb.':''):'Could not complete this action. Check Chrome permissions.'
-  el('check').disabled=false
+  el(type).removeAttribute('aria-busy')
+  el(type).disabled=false
   await draw()
 }
 el('check').onclick=()=>send('check')

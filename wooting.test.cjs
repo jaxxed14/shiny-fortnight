@@ -247,6 +247,19 @@ test('popup shows the current and previous estimates plus delivery history',asyn
       assert.equal(await page.evaluate(async()=>(await chrome.storage.local.get()).theme),name)
       assert.ok((await page.locator('body').boundingBox()).height<=600)
     }
+    await page.evaluate(()=>{
+      window.chrome.runtime={sendMessage:()=>new Promise(resolve=>{window.completeCheck=resolve})}
+    })
+    await page.click('#check')
+    const animation=()=>page.locator('#check svg').evaluate(n=>getComputedStyle(n).animationName)
+    assert.equal(await animation(),'spin')
+    await page.emulateMedia({reducedMotion:'reduce'})
+    assert.equal(await animation(),'none')
+    await page.evaluate(()=>window.completeCheck(true))
+    assert.equal(await page.isEnabled('#check'),true)
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await page.evaluate(()=>highlightChange('stage','Old stage'))
+    assert.equal(await page.locator('#stage').evaluate(n=>getComputedStyle(n).animationName),'update')
   }finally{await browser.close()}
 })
 

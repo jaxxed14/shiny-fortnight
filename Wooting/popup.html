@@ -61,6 +61,31 @@ details small{margin:8px 0}
 .bottom{justify-content:space-between;padding:6px 3px 0}
 #test{color:var(--ink);font-size:12px;padding:3px 0;gap:5px}
 #test svg{width:15px;height:15px}
+@media (prefers-reduced-motion:no-preference){
+  @keyframes reveal{from{opacity:0;transform:translateY(7px)}}
+  @keyframes arrive{from{opacity:0;transform:translate(23px,8px) rotate(13deg)}}
+  @keyframes scan{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes ring{20%,60%{transform:rotate(18deg)}40%,80%{transform:rotate(-14deg)}}
+  @keyframes update{from{opacity:.45;transform:translateY(4px);color:var(--hot)}}
+  body{--ease:cubic-bezier(.2,.8,.25,1)}
+  .hero img{animation:arrive .48s var(--ease) backwards;transition:transform .36s var(--ease)}
+  .hero:hover img{transform:translate(-3px,-3px) rotate(6deg) scale(1.035)}
+  .hero:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(108deg,transparent 35%,color-mix(in srgb,var(--hot) 16%,transparent),transparent 65%);animation:scan .8s .08s var(--ease) both}
+  .hero h1,section,footer,details[open]>:not(summary){animation:reveal .32s var(--ease) backwards}
+  section{animation-delay:.06s}
+  footer{animation-delay:.11s}
+  #countdown:not([hidden]){animation:reveal .28s .15s var(--ease) backwards}
+  body,header,small,section,strong,.kicker,em,details,#countdown,.icon,button,a,summary:after{
+    transition:color .24s,background-color .24s,border-color .24s,transform .22s var(--ease),outline-offset .2s
+  }
+  #themes button:hover{transform:scale(1.14)}
+  button:active:not(:disabled),a:active{transform:scale(.96)}
+  #open:hover svg{transform:translate(2px,-2px)}
+  #check[aria-busy=true] svg{animation:spin .85s linear infinite}
+  #test:hover svg,#test[aria-busy=true] svg{transform-origin:50% 18%;animation:ring .48s ease-in-out}
+  .changed{animation:update .55s var(--ease)}
+}
 </style>
 <header><div class="group"><svg id="logo" viewBox="0 0 59 37" aria-label="Wooting" role="img"><g><path d="M0.247375 0V36.6077H59V0H0.247375ZM54.0048 31.8223H5.24254V4.78531H54.0048V31.8223Z" fill="currentColor"></path><path d="M46.1458 26.5585L48.6529 10.5277H41.7548L40.5012 19.6198H33.439V10.5277H26.3031V19.6198H18.7461L17.4902 10.5277H10.5945L13.1016 26.5585H46.1458Z" fill="currentColor"></path></g></svg>Shipment Watch</div>
 <div id="themes" class="group" role="group" aria-label="Color theme">

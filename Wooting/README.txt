@@ -1,4 +1,4 @@
-80HE+ Shipment Watch 1.5.0 • Chrome 120 or newer
+80HE+ Shipment Watch 1.5.1 • Chrome 120 or newer
 
 This folder contains your order link. Keep it private.
 
