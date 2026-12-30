@@ -1,0 +1,29 @@
+*{box-sizing:border-box}
+body{width:350px;margin:0;background:#101016;color:#fafaff;font:14px/1.45 system-ui,sans-serif;color-scheme:dark;accent-color:#b29aff}
+header,footer,label,#pages div{display:flex;align-items:center;justify-content:space-between;gap:9px}
+header{padding:16px 18px;border-bottom:1px solid #30303d}
+header strong{font-size:20px;letter-spacing:-1px}
+small{color:#c4afff;letter-spacing:1.5px;font-size:10px;font-weight:700}
+#refresh{margin-left:auto}
+main{padding:16px 18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+section,details,#login{background:#1b1b25;border:1px solid #30303d;padding:13px;border-radius:14px}
+section:first-child{background:linear-gradient(125deg,#17312e,#192425);border-color:#24453e}
+section:last-child{background:linear-gradient(125deg,#322558,#211e31);border-color:#443561}
+b{display:block;font-size:32px;color:#c8b6ff}
+#count{color:#76ecc1}
+p,span{font-size:12px;color:#c2c1d1}
+button,input,a{font:inherit;color:inherit;border-radius:9px;border:1px solid #393949;background:#252532;padding:8px 12px}
+button,a,summary{cursor:pointer;font-weight:600;font-size:13px}
+button:hover,a:hover{border-color:#af90ff}
+a{text-decoration:none;color:#cebdff}
+button:disabled{opacity:.6}
+details,#login,#logout{margin-bottom:10px}
+summary::marker{color:#a98cff}
+label,#pages div{margin-top:10px;font-size:13px;overflow-wrap:anywhere}
+input{background:#111118;padding:8px;min-width:0}
+input[type=checkbox]{width:17px;height:17px}
+#login input,.primary{width:100%;margin-top:8px}
+.primary{background:#7552e2;border-color:#9474ff}
+#result:not(:empty){padding:4px 0 12px;color:#f5d891;font-size:12px}
+footer{margin-top:14px}

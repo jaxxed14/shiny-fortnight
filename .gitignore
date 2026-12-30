@@ -1,0 +1,6 @@
+Wooting/order.js
+*.exe
+node_modules/
+*.zip
+status.txt
+*.previous/

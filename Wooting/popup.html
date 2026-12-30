@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shipment Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:350px;background:#18191b;color:#fafafa;font:14px/1.45 system-ui;padding:19px}
+header,footer{display:flex;align-items:center;gap:11px}
+header{font-size:17px;font-weight:700;letter-spacing:-.4px}
+small{display:block;color:#b4b6bb;font:12px/1.5 system-ui;letter-spacing:0}
+section{margin:17px 0 10px;padding:16px;border-radius:14px;border:1px solid #43403a;background:linear-gradient(125deg,#332d22,#242529)}
+strong{font:700 11px system-ui;letter-spacing:1.4px;color:#ffc65b}
+h1{font-size:21px;line-height:1.2;letter-spacing:-.6px;margin:8px 0 12px}
+button,a{font:600 13px system-ui;text-align:center;background:#303237;border:1px solid #434549;border-radius:9px;padding:10px;color:white;cursor:pointer;text-decoration:none;flex:1}
+button:hover,a:hover{border-color:#ffbf42}
+button:disabled{opacity:.6}
+a{background:#ffbf42;color:#231900}
+#test{flex:none;font-size:11px;padding:7px;margin-left:auto}
+p{color:#ffcd79;font-size:13px;margin:8px 0}
+details{padding:12px 0;color:#dedfe2}
+summary{cursor:pointer}
+li{margin:8px 0}
+footer{margin:6px 0 12px}
+#estimate{margin-top:13px;padding-top:11px;border-top:1px solid #ffffff24}
+#delivery{display:block;font-size:18px;margin:5px 0}
+ol{max-height:155px;overflow:auto;padding-left:22px}
+</style>
+<header><img src="box.png" alt="" width="38"><div>Wooting 80HE+<small>Shipment Watch</small></div><button id="test">Test alert</button></header>
+<section><strong id="label">WAITING FOR FIRST CHECK</strong><h1 id="stage">Checking Wooting Hub…</h1><small id="time"></small>
+<div id="estimate"><strong>ESTIMATED DELIVERY</strong><b id="delivery">Waiting for first estimate</b><small id="deliveryNote"></small></div></section>
+<p id="warning"></p><p id="notice" role="status"></p>
+<details><summary>Shipment history</summary><ol id="history"></ol></details>
+<details><summary>Delivery history</summary><ol id="deliveries"></ol></details>
+<footer><button id="check">Check now</button><a id="open" target="_blank" rel="noopener">Open order ↗</a></footer>
+<small>Checks every 5 minutes while Chrome runs. Hidden checks are the default.</small>
+<details><summary>Check settings</summary>
+<label><input type="checkbox" id="allowTab"> Use a temporary background tab</label>
+<small>Only enable this if Wooting blocks hidden checks. Each check will then open and close one tab.</small></details>
+<script type="module" src="popup.js"></script>
+</html>

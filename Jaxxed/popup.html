@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Jaxxed Admin Alerts</title>
+<link rel="stylesheet" href="popup.css">
+<header><img src="icon.png" width="30" alt=""><strong>jaxxed</strong><small>ADMIN</small><button id="refresh">Refresh</button></header>
+<main>
+<div class="grid">
+<section><span>Online now</span><b id="count">–</b></section>
+<section><span>AI questions</span><b id="waiting">–</b></section>
+</div>
+<p id="status" role="status">Checking…</p>
+<details id="traffic"><summary>Traffic by page</summary><div id="pages"></div></details>
+<form id="login" method="post" hidden>
+<strong>Connect Jaxxed AI</strong>
+<p>Use your site owner account. This browser stays signed in until you disconnect.</p>
+<input name="username" placeholder="Username" aria-label="Username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,14}">
+<input name="password" placeholder="Password" aria-label="Password" type="password" autocomplete="current-password" required>
+<button class="primary">Connect inbox</button>
+</form>
+<button id="logout" hidden>Disconnect owner account</button>
+<details><summary>Alert preferences</summary>
+<form id="prefs" method="post">
+<label>Someone comes online<input type="checkbox" name="online"></label>
+<label>Minimum online count<input name="minimum" type="number" min="1" max="99999" required></label>
+<label>New AI questions<input type="checkbox" name="ai"></label>
+<label>Notification sound<input type="checkbox" name="sound"></label>
+<label>Toolbar count<input type="checkbox" name="badge"></label>
+<label>Quiet hours · local time<input type="checkbox" name="quiet"></label>
+<label>From<input type="time" name="start" required>to<input type="time" name="end" required></label>
+<button class="primary">Save preferences</button>
+</form></details>
+<div id="result" role="status"></div>
+<footer><button id="test">Test alert</button><a href="https://jaxxedarchive.com/" target="_blank" rel="noopener">Open Jaxxed ↗</a></footer>
+</main>
+<script src="popup.js"></script>
+</html>
