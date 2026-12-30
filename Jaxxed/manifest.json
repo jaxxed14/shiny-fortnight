@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Jaxxed Admin Alerts",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minimum_chrome_version": "120",
   "description": "Personal desktop alerts for Jaxxed traffic and the owner's Jaxxed AI queue.",
   "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'none'; form-action 'none'"},

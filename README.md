@@ -35,6 +35,10 @@ Run `go test ./updater` and `node --test reload.test.cjs` for updater checks. Th
 
 ## Optional iPhone notifications
 
+[ntfy.sh blocks direct publishing from browsers](https://docs.ntfy.sh/publish/#publishing-from-a-website). Download [Phone Relay for Windows x64](https://github.com/jaxxed14/shiny-fortnight/raw/refs/heads/main/Phone-Relay-Windows-x64.zip), extract it to a permanent folder and run **Start phone alerts.cmd**. Choose Y to start at sign-in. **Stop phone alerts.cmd** removes that shortcut and stops the relay. The unsigned relay is installed separately from the extension updater. Build it from this repository with the same Go command as the updater, replacing the output with "relay/Phone Relay.exe" and the package with ./relay.
+
+The relay listens only on 127.0.0.1 port 47826. It checks Chrome extension origins and accepts up to 20 alerts per minute. Other local programs can imitate those origins. No topic or message is stored by the relay. It sends validated summaries over HTTPS to ntfy.sh.
+
 Open **Phone alerts · ntfy** in either extension. Generate a random topic, subscribe to that exact name on ntfy.sh in the ntfy app and allow notifications on your phone. Enable forwarding, save and use **Test phone alert**. To share the subscription, copy the same topic into the other extension and enable forwarding there too. Settings stay local to each Chrome profile and extension.
 
 Anyone who knows the name of an unreserved public topic can read or publish messages. Keep the name out of screenshots and repositories. The ntfy server receives and may cache alert summaries. Wooting sends stage and delivery changes. Jaxxed sends online times and counts or question counts, with usernames optional and question content excluded.

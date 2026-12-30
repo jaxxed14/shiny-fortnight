@@ -6,7 +6,7 @@ test('only selected summaries are sent, with local quiet hours and explicit test
   const state={}, posts=[]
   globalThis.chrome={storage:{local:{get:async()=>state,set:async patch=>Object.assign(state,patch)}}}
   globalThis.fetch=async(url,opts)=>{
-    assert.equal(url,'https://ntfy.sh/')
+    assert.equal(url,'http://127.0.0.1:47826/v1/alert')
     assert.equal(opts.credentials,'omit')
     posts.push(JSON.parse(opts.body))
     return Response.json({id:'mock'})
@@ -33,4 +33,8 @@ test('only selected summaries are sent, with local quiet hours and explicit test
   globalThis.fetch=async()=>new Response(null,{status:429})
   await phoneAlerts(events,'Admin')
   assert.match(state.phoneResult.error,/rate limit/)
+  globalThis.fetch=async()=>{throw new TypeError('offline')}
+  assert.match(await phoneAlerts([],'Admin',true),/Start Phone Relay/)
+  globalThis.fetch=async()=>new Response(null,{status:502})
+  assert.match(await phoneAlerts([],'Admin',true),/could not confirm/)
 })
