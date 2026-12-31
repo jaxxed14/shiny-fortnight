@@ -2,7 +2,7 @@ import {phoneAlerts} from './phone.js'
 import '../../Jaxxed/updates.js'
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth/web-extension'
-import { traffic, questions, arrivals, quiet, onlineAccounts, accountChanges, localTime } from './state.js'
+import { traffic, questions, sessions, quiet, onlineAccounts, accountChanges, localTime } from './state.js'
 
 const auth = initializeAuth(initializeApp({
   apiKey:'AIzaSyC7_n5f5x1a1bz8Cko_3E7nzhX4sBp362w',
@@ -45,10 +45,11 @@ async function check() {
   const user = auth.currentUser
   const connected = user?.uid === owner
   const named=connected && p.online
-  const [site, ai, accounts] = await Promise.allSettled([
+  const [site, ai, accounts, visits] = await Promise.allSettled([
     read('https://jaxxedarchive-default-rtdb.firebaseio.com/presence.json').then(traffic),
     connected && p.ai ? inbox(user) : null,
-    named ? readOnline(user) : null
+    named ? readOnline(user) : null,
+    p.online ? read('https://jaxxedarchive-default-rtdb.firebaseio.com/visitors.json') : null
   ])
   const now = Date.now()
   const status = {...old,connected,checked:now, trafficError:site.status==='rejected',
@@ -56,27 +57,30 @@ async function check() {
   const alerts = []
   status.namesError=accounts.status==='rejected'
   if(!named) delete status.accounts
-  if (!status.trafficError) {
-    const {increased,samples} = arrivals(old,site.value,now)
-    Object.assign(status,site.value,{samples})
-    let fresh=[]
+  delete status.samples
+  if(!status.trafficError) Object.assign(status,site.value)
+  status.visitError=visits.status==='rejected'
+  if(!p.online) delete status.sessions
+  if(p.online && !status.trafficError && !status.visitError){
+    const {fresh,snapshot}=sessions(visits.value,old.sessions,now)
+    status.sessions=snapshot
+    let matches=[]
     if(named && !status.namesError){
       let changes=accountChanges(old.accounts,accounts.value,now)
-      // Presence is published before the sign-in record. Allow it to arrive.
-      if(increased && !changes.fresh.length && old.accounts){
+      if(fresh.length && !changes.fresh.length && old.accounts){
         await new Promise(resolve=>setTimeout(resolve,1200))
         try { changes=accountChanges(old.accounts,await readOnline(user),Date.now()) } catch {}
       }
       status.accounts=changes.snapshot
-      fresh=changes.fresh
+      matches=changes.fresh
     }
-    if(p.online && status.total>=p.minimum){
-      for(const {name,time,id} of fresh){
-        alerts.push(['account-'+id,name+' came online',
-          'First seen at '+localTime(time)+' · '+status.total+' online on Jaxxed'])
-      }
-      if(increased && !fresh.length)
-        alerts.push(['traffic','Someone came online','Detected at '+localTime(now)+' · '+status.total+' online on Jaxxed'])
+    // The visitor and account feeds have no shared ID. Only attach a name
+    // when one new account and one visit arrive together.
+    if(fresh.length && status.total>=p.minimum){
+      const account=fresh.length===1 && matches.length===1 && Math.abs(matches[0].time-fresh[0])<20000 ? matches[0] : null
+      const title=account ? account.name+' came online' : fresh.length===1 ? 'Someone came online' : fresh.length+' visitors came online'
+      alerts.push([account?'account-'+account.id:'traffic',title,
+        'First seen at '+localTime(Math.max(...fresh))+' · '+status.total+' online on Jaxxed'])
     }
   }
   if (ai.value) {

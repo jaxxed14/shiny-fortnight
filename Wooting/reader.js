@@ -65,20 +65,20 @@ if (typeof window !== 'undefined' && window.parent !== window &&
   })
 }
 
-// The waiting room can turn into the order without a navigation event.
-if(typeof window!=='undefined' && window.parent===window){
-  let queued=false
+// Watch only meaningful changes, including updates in a background tab.
+if(typeof window!=='undefined' && window.parent===window && location.origin==='https://hub.wooting.io' && !globalThis.shipmentWatching){
+  globalThis.shipmentWatching=true
+  let timer,last
   const observePage=()=>{
-    const text=document.body?.innerText || ''
-    if(queued && /current\s+stage\s*[:：]\s*\S/i.test(text)){
-      queued=false
-      chrome.runtime.sendMessage({type:'stageVisible'}).catch(()=>{})
-    } else if(!queued && /your queue position|it.s very busy here|place you in a waiting room/i.test(text)
-              && !/current\s+stage\s*[:：]\s*\S/i.test(text)) queued=true
+    timer=null
+    if(!chrome.runtime?.id || !document.body) return
+    const snapshot=JSON.stringify(globalThis.readShipment(location.href))
+    if(snapshot===last) return
+    last=snapshot
+    chrome.runtime.sendMessage({type:'stageVisible'}).catch(()=>{})
   }
-  let timer
   new MutationObserver(()=>{
-    if(!timer) timer=setTimeout(()=>{timer=null;observePage()},350)
-  }).observe(document.documentElement,{childList:true,characterData:true,subtree:true})
+    if(!timer) timer=setTimeout(observePage,350)
+  }).observe(document.documentElement,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['hidden','aria-hidden','class','style']})
   observePage()
 }

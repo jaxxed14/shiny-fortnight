@@ -1,11 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { quiet, traffic, arrivals, accountChanges, onlineAccounts, localTime } from './src/state.js'
+import { quiet, traffic, sessions, accountChanges, onlineAccounts, localTime } from './src/state.js'
 
 test('page rename and short reconnects',()=>{
   assert.deepEqual(traffic({'Duel Chess':{a:true},Chess:{b:10}}),{total:2,pages:[['Chess',2]]})
-  assert.equal(arrivals({total:1,samples:[{time:0,count:2}]},{total:2},18000).increased,false)
-  assert.equal(arrivals({total:1,samples:[{time:0,count:2}]},{total:2},21000).increased,true)
+  const now=Date.now()
+  const start=sessions(null,null,now)
+  const first=sessions({aaaaaaaaaaaa:now,bbbbbbbbbbbb:now},start.snapshot,now)
+  assert.equal(first.fresh.length,2)
+  assert.equal(sessions({aaaaaaaaaaaa:now},first.snapshot,now+30000).fresh.length,0)
+  const later=now+1800000
+  const baseline=sessions({aaaaaaaaaaaa:now},first.snapshot,later-10000)
+  assert.deepEqual(sessions({aaaaaaaaaaaa:later},baseline.snapshot,later).fresh,[later])
 })
 test('quiet hours across midnight',()=>{
   const p={quiet:true,start:'22:00',end:'07:00'}
@@ -25,8 +31,11 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
     notifications:{getAll:async()=>({}),onClicked:listen('click'),getPermissionLevel:async()=>'granted',create:async(id,data)=>notices.push({id,...data}),clear:async()=>{}}
   }
   const owner='NuyMrQIZfeMc0x1mk3eY8CwZsHa2'
+  const visitors={},phone=[]
   let presence=null,who=null,chats=[],failure=false,uid='other'
   globalThis.fetch=async(url,options)=>{
+    if(url.includes('visitors.json')) return Response.json(visitors)
+    if(url.includes('127.0.0.1')) {phone.push(JSON.parse(options.body));return Response.json({id:'ok'})}
     if(url.includes('presence.json')) {reads++;return Response.json(presence)}
     if(url.includes('whoOnline.json')){
       assert.equal(uid,owner)
@@ -55,6 +64,7 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   const send=(type,extra={})=>new Promise(resolve=>listeners.message({type,...extra},{url:'mock://popup.html'},resolve))
   await listeners.install()
   assert.equal(state.status.total,0)
+  visitors.aaaaaaaaaaaa=Date.now()-10000
   presence={Menu:{example:true}}
   scheduled=undefined
   await send('open')
@@ -64,7 +74,7 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   await Promise.all([listeners.alarm({name:'check'}),send('refresh')])
   assert.equal(reads,before+1)
   assert.deepEqual(notices.map(n=>n.id),['traffic'])
-  assert.match(notices[0].message,/Detected at .*\d+:\d+/)
+  assert.match(notices[0].message,/First seen at .*\d+:\d+/)
   const login={name:'mock',password:'dummy'}
   assert.match(await send('login',login),/Only the site owner/)
   uid=owner
@@ -86,6 +96,8 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   assert.deepEqual(notices.map(n=>n.id),['traffic','chat','chat'])
   assert.doesNotMatch(JSON.stringify([state,notices]),/private-|dummy/)
   const joined=Date.now()-3000
+  state.phone={enabled:true,topic:'test',online:true}
+  visitors.bbbbbbbbbbbb=joined
   who={exampleUID:{n:'BlueFox',p:'Menu',t:joined}}
   await send('refresh')
   assert.equal(notices.at(-1).title,'BlueFox came online')
@@ -96,10 +108,22 @@ test('bundled worker with mocked Firebase and Chrome APIs',async t=>{
   who.exampleUID.p='Chess'
   await send('refresh')
   assert.equal(notices.length,4)
+  presence={Chess:{a:true},Menu:{b:true}}
+  await send('refresh')
+  who=null
+  presence=null
+  await send('refresh')
+  state.status.accounts.seen[0][1]-=30000
+  who={exampleUID:{n:'BlueFox',p:'Snake',t:Date.now()}}
+  presence={Snake:{c:true}}
+  await send('refresh')
+  assert.equal(notices.length,4)
+  assert.equal(phone.length,1)
   who='denied'
   await send('refresh')
   assert.equal(state.status.namesError,true)
   assert.equal(state.status.trafficError,false)
+  visitors.cccccccccccc=Date.now()
   who={otherUID:{n:'GreenFox',p:'Menu',t:Date.now()}}
   await send('refresh')
   assert.equal(notices.at(-1).title,'GreenFox came online')

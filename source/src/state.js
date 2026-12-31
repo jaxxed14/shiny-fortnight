@@ -22,12 +22,20 @@ export async function questions(chats) {
   }))
 }
 
-export function arrivals(previous, current, now) {
-  const recent = (previous.samples || []).filter(s => now - s.time < 20000)
-  const increased = previous.total != null && current.total > previous.total &&
-    recent.every(s => current.total > s.count)
-  recent.push({time:now, count:current.total})
-  return {increased, samples:recent}
+// The site writes visitors/<browser> once per siteVisit, with a server
+// timestamp. Page presence and account heartbeats are not visit events.
+// Keep counts per millisecond so simultaneous visits remain distinct.
+export function sessions(data, previous, now) {
+  if (data!==null && (typeof data!=='object' || Array.isArray(data))) throw Error()
+  const recent=Object.fromEntries(Object.entries(previous?.recent || {}).filter(([time])=>now-time<150000))
+  const counts={}, fresh=[]
+  for(const [id,time] of Object.entries(data || {})){
+    if(!/^[a-z0-9]{12}$/.test(id) || !Number.isSafeInteger(time) || Math.abs(now-time)>=150000) continue
+    counts[time]=(counts[time] || 0)+1
+    if(previous && now-previous.checked<150000 && counts[time]>(recent[time] || 0)) fresh.push(time)
+  }
+  for(const [time,n] of Object.entries(counts)) recent[time]=Math.max(recent[time] || 0,n)
+  return {fresh,snapshot:{recent,checked:now}}
 }
 
 export function quiet(p, date) {

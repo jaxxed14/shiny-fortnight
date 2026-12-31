@@ -136,9 +136,9 @@ summary{padding-block:4px}.hero{min-height:112px;padding-block:17px 11px}#phoneP
 <p id="phoneFeedback" role="status"></p>
 </div></details>
 <details><summary>Check settings</summary>
-<label><input type="checkbox" id="allowTab"> Use a temporary background tab</label>
-<small>Enable this if Wooting blocks hidden checks. Each check opens and closes one tab.</small></details>
-<div class="group bottom"><small>Checks every 5 minutes</small>
+<label><input type="checkbox" id="allowTab"> Watch a pinned order tab</label>
+<small>The tab reopens if closed. Turn this off to pause and close it. Background refreshes skip the waiting room.</small></details>
+<div class="group bottom"><small id="watchStatus">Live watch</small>
 <button id="test"><svg class="icon" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 21h4"/></svg>Test alert</button></div>
 </main>
 <script type="module" src="popup.js"></script>

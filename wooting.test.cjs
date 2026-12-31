@@ -25,19 +25,22 @@ test('Dynamic order page and background worker',async()=>{
     assert.deepEqual(await inspect(),[])
     const listeners={}, event=name=>({addListener:f=>listeners[name]=f,removeListener(){}})
     const state={state:{history:[{text:'Place order on hold'}],pending:'Place order on hold'}}, alerts=[]
-    let badge, active=false, opened=0, closed=0, hidden=false, frames=0
+    let badge, active=false, opened=0, closed=0, reloads=0, tab
     const session={}
     const storage=obj=>({get:async keys=>Object.fromEntries([keys].flat().map(k=>[k,structuredClone(obj[k])])),set:async value=>Object.assign(obj,structuredClone(value)),remove:async keys=>keys.forEach(k=>delete obj[k])})
     const queue="It’s very busy here! Your queue position is: 1 Estimated wait time: 1 minute"
     global.chrome={
       storage:{local:storage(state),session:storage(session)},
-      tabs:{onUpdated:event('updated'),query:async()=>active?[{id:40,url:order,active}]:[],create:async opts=>{assert.equal(opts.active,false);assert.equal(opts.url,order);return {id:++opened}},
-        get:async()=>({status:'complete',url:order,active}),remove:async()=>closed++,onActivated:event('activate')},
+      windows:{getAll:async()=>[{id:1}],onCreated:event('window'),update:async()=>{}},
+      tabs:{onUpdated:event('updated'),onRemoved:event('removed'),query:async()=>tab?[tab]:[],
+        create:async opts=>{assert.equal(opts.active,false);assert.equal(opts.url,order);assert.ok(opts.pinned);opened++
+          return tab={id:39+opened,...opts,status:'complete'}},
+        get:async id=>{assert.equal(tab.id,id);return {...tab,active}},
+        update:async(id,opts)=>Object.assign(tab,opts),reload:async()=>reloads++,remove:async()=>closed++},
       scripting:{executeScript:async({func,args})=>[{result:await inspect()}]},
       notifications:{clear:async()=>{},getPermissionLevel:async()=>'granted',create:async(id,data)=>alerts.push([id,data.message,data]),onClicked:event('click')},
       action:{setBadgeText:async({text})=>{badge=text},setBadgeBackgroundColor:async()=>{}},
-      offscreen:{createDocument:async()=>{hidden=true;frames++},closeDocument:async()=>{hidden=false}},
-      runtime:{getContexts:async()=>hidden?[{}]:[],sendMessage:async()=>inspect(),onStartup:event('startup'),onInstalled:event('install'),onMessage:event('message'),getURL:path=>path},
+      runtime:{onStartup:event('startup'),onInstalled:event('install'),onMessage:event('message'),getURL:path=>path},
       alarms:{create:async(name,opts)=>{state.period=opts.periodInMinutes},onAlarm:event('alarm')}
     }
     await import('./Wooting/worker.js')
@@ -47,24 +50,27 @@ test('Dynamic order page and background worker',async()=>{
       await new Promise(resolve=>listeners.message({type:'check'},{url:'popup.html'},resolve))
     }
     const timer=global.setTimeout
-    global.setTimeout=(fn,ms,...args)=>timer(fn,ms===1000?1:ms,...args)
+    global.setTimeout=(fn,ms,...args)=>timer(fn,ms===500?1:ms,...args)
     try{
+      await Promise.all([listeners.install(),listeners.startup()])
+      assert.equal(opened,1)
       active=true
       await check(initial)
       assert.equal(state.state.history[0].text,initial)
-      assert.equal(frames,0)
+
       active=false
       assert.equal(alerts.length,0)
-      const before=frames
+
       for(let i=0;i<15;i++) await check(queue)
       assert.deepEqual(state.state.queued,{position:'1',estimate:'1 minute'})
-      assert.equal(state.period,0.5)
+      assert.equal(state.period,5)
       assert.equal(badge,'Q')
-      assert.equal(hidden,true)
-      assert.equal(frames,before+1)
+      assert.equal(opened,1)
+      await listeners.alarm({name:'shipment'})
+      assert.equal(reloads,0)
       assert.equal(alerts.length,0)
       await check('Loading...')
-      assert.equal(hidden,true)
+      assert.equal(opened,1)
       assert.equal(badge,'')
       assert.equal(state.state.transition,true)
       await check(queue)
@@ -73,7 +79,7 @@ test('Dynamic order page and background worker',async()=>{
       await page.setContent('<p>'+queue+'</p><button>Current Stage: <strong>'+initial+'</strong></button>')
       await listeners.updated(40,{status:'complete'},{active,url:order})
       assert.equal(badge,'')
-      assert.equal(hidden,false)
+      assert.equal(closed,0)
       assert.equal(session.room,undefined)
       assert.equal(state.period,5)
       assert.equal(state.state.queued,undefined)
@@ -90,13 +96,10 @@ test('Dynamic order page and background worker',async()=>{
       active=true
       await check(initial)
       assert.equal(badge,'')
-      assert.equal(hidden,false)
-      assert.equal(opened,0)
-      const send=chrome.runtime.sendMessage
-      chrome.runtime.sendMessage=async()=>({queue:{position:'8'}})
+      assert.equal(closed,0)
+      assert.equal(opened,1)
       await listeners.alarm({name:'shipment'})
-      chrome.runtime.sendMessage=send
-      assert.equal(hidden,false)
+      assert.equal(reloads,0)
       assert.equal(badge,'')
       assert.equal(state.state.history[0].text,initial)
       active=false
@@ -107,26 +110,26 @@ test('Dynamic order page and background worker',async()=>{
       assert.equal(alerts.length,5)
       await check('Place order on hold')
       listeners.click('shipment')
-      assert.equal(opened,0)
+      assert.equal(opened,1)
       assert.equal(alerts.length,5)
       assert.equal(state.state.history.length,6)
-      assert.equal(hidden,false)
+      assert.equal(closed,0)
       assert.equal(state.period,5)
-      state.allowTab=true
+
       for(let i=0;i<10;i++) await check(queue)
       assert.equal(opened,1)
       assert.equal(closed,0)
       await check('Delivered')
       assert.equal(opened,1)
       assert.equal(state.state.history[0].text,'Delivered')
-      assert.equal(opened,closed)
+      assert.equal(closed,0)
       active=true
       const later='Being transferred to your local depot'
       await page.setContent('<button><span>Current Stage:</span> <strong>'+later+'</strong></button><h3>Delivered</h3>')
       for(let i=0;i<2;i++) await listeners.updated(40,{status:'complete'},{active,url:order})
       assert.equal(state.state.history[0].text,later)
       assert.equal(alerts.filter(([,text])=>text===later).length,1)
-      state.allowTab=false
+
       const recorded=alerts.length
       const estimate=async(date,stage=later)=>{
         await page.setContent('<div><div>Order Number</div><div><p>Estimated Delivery</p><b>'+date+
@@ -166,7 +169,25 @@ test('Dynamic order page and background worker',async()=>{
         assert.equal(options.requireInteraction,true)
         assert.equal(options.silent,false)
       }
+      assert.equal(reloads,1)
       assert.equal(opened,1)
+      tab.url='https://hub.wooting.io/login'
+      await listeners.updated(40,{status:'complete'},tab)
+      await listeners.alarm({name:'shipment'})
+      assert.equal(opened,1)
+      assert.equal(reloads,1)
+      tab=null
+      await Promise.all([listeners.removed(40,{isWindowClosing:false}),listeners.alarm({name:'shipment'})])
+      assert.equal(opened,2)
+      const mode=enabled=>new Promise(resolve=>listeners.message({type:'mode',enabled},{url:'popup.html'},resolve))
+      await mode(false)
+      tab=null
+      await listeners.removed(41,{isWindowClosing:false})
+      await listeners.alarm({name:'shipment'})
+      assert.equal(opened,2)
+      await mode(true)
+      assert.equal(opened,3)
+      assert.equal(closed,0)
     }finally{global.setTimeout=timer}
   }finally{await browser.close()}
 })
@@ -279,4 +300,27 @@ test('Countdown handles delivery windows, shipment status and calendar boundarie
   assert.deepEqual(check('31 February 2027'),[])
   assert.deepEqual(check('18 January 2027','Delivered'),[])
   assert.deepEqual(check('Loading...'),[])
+})
+
+test('Live observer reports queue exit, stage and estimate changes without navigation',async()=>{
+  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'})
+  try{
+    const page=await browser.newPage()
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<main>Your queue position is: 3</main>'}))
+    await page.goto('https://hub.wooting.io/order/view?order_nr=example')
+    await page.evaluate(()=>{
+      window.events=[]
+      chrome.runtime={id:'mock',sendMessage:async m=>events.push(m.type)}
+    })
+    await page.addScriptTag({path:'Wooting/reader.js'})
+    await page.evaluate(()=>document.querySelector('main').innerHTML='<button>Current Stage: <b>Ready</b></button><p>Estimated Delivery: 18 January 2027</p>')
+    await page.waitForFunction(()=>events.length===2,null,{timeout:4000})
+    await page.evaluate(()=>document.querySelector('b').textContent='Shipped')
+    await page.waitForFunction(()=>events.length===3,null,{timeout:4000})
+    await page.evaluate(()=>document.querySelector('p').textContent='Estimated Delivery: 20 January 2027')
+    await page.waitForFunction(()=>events.length===4,null,{timeout:4000})
+    await page.evaluate(()=>document.body.append('Unrelated update'))
+    await page.waitForTimeout(600)
+    assert.deepEqual(await page.evaluate(()=>events),Array(4).fill('stageVisible'))
+  }finally{await browser.close()}
 })

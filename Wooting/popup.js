@@ -90,34 +90,39 @@ for(const button of document.querySelectorAll('[data-pick]')){
 }
 
 el('open').href=order
+el('open').onclick=e=>{
+  e.preventDefault()
+  chrome.runtime.sendMessage({type:'open'})
+}
 async function draw(){
-  const {state:s,allowTab=false,theme}=await chrome.storage.local.get(['state','allowTab','theme'])
+  const {state:s,paused=false,theme}=await chrome.storage.local.get(['state','paused','theme'])
   applyTheme(theme)
   const oldStage=latestState && el('stage').textContent
   const oldDelivery=latestState && el('delivery').textContent
   latestState=s
   drawCountdown()
-  el('allowTab').checked=allowTab
+  el('allowTab').checked=!paused
+  el('check').disabled=paused
+  el('watchStatus').textContent=paused?'Watch paused':'Live · 5 min refresh'
   if(!s) return
   el('label').textContent=s.failed?'CHECK INCOMPLETE':'CURRENT STAGE'
   el('stage').textContent=s.history[0]?.text || 'Current Stage not found'
   el('time').textContent='Last check · '+stamp(s.checked)
   el('warning').textContent=(s.pending || s.deliveryPending)?'Alert pending. Allow notifications for Chrome.':s.failed?
     'Open the order in English, refresh it, then click Check now when Current Stage appears.':''
-  if(s.failed && s.unavailable) el('warning').textContent='The hidden order page did not connect. Check your Wooting sign-in or enable the temporary tab in Check settings.'
-  el('allowTab').disabled=!!(s.queued || s.transition)
   if(s.transition){
     el('label').textContent='WAITING FOR ORDER DETAILS'
     el('stage').textContent=s.history[0]?.text || 'Loading order…'
-    el('warning').textContent='Checking the same page every 30 seconds. If you see Current Stage, click Check now.'
+    el('warning').textContent='Watching for the order details to load.'
   }
   if(s.queued){
     const {position,estimate}=s.queued
     el('label').textContent='WOOTING WAITING ROOM'
     el('stage').textContent=position?'Queue position '+position:'Waiting for access'
     el('time').textContent=estimate?'Estimated wait · '+estimate:'Wooting will refresh automatically.'
-    el('warning').textContent='Keeping your place. Leave Chrome running.'+(allowTab?' Leave the waiting tab open.':'')
+    el('warning').textContent='Keeping your place. Leave Chrome running.'
   }
+  if(paused) el('warning').textContent='Paused. Resume in Check settings.'
   const latest=s.deliveries?.[0]
   el('delivery').textContent=latest?.text || 'Waiting for first estimate'
   const stale=!s.deliveryFresh || s.queued || s.transition

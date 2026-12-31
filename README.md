@@ -2,8 +2,8 @@
 
 Personal Chrome extensions for Windows. The optional Windows helper checks this public repository once an hour while you are signed in. No Chrome Web Store account, GitHub login or subscription is required to receive updates.
 
-- **Jaxxed** checks online counts and the owner's AI queue. Sign in to the owner account in the extension for usernames and inbox alerts. Online notifications may show usernames on the lock screen. First seen is the first observed account heartbeat in local time. Guest alerts use detection time. Missing permissions fall back to anonymous counts. The first successful account check sets a baseline. Only recent hashed IDs and timestamps are saved for duplicate suppression.
-- **Wooting** checks order stage and estimated delivery. Keep the local `Wooting/order.js` file private. It is deliberately absent from GitHub. The personal setup ZIP includes it. For your own build, create it locally with the single line `export const order = 'https://hub.wooting.io/order/view?order_nr=YOUR_ORDER_NUMBER'`.
+- **Jaxxed** checks online counts and the owner's AI queue. Sign in to the owner account in the extension for usernames and inbox alerts. Online notifications may show usernames on the lock screen. Online alerts use the site's once-per-session visitor timestamp. Switching games does not restart a session. The site starts a new one after 30 minutes away. The first successful read establishes a baseline. Names are best-effort when one new account and one session appear together. If the session feed fails, online alerts pause.
+- **Wooting** watches stage and delivery changes in a pinned tab and reopens it if closed. Disable the watch in Check settings before closing it to pause. It refreshes that same tab every five minutes only in the background with a readable stage. Keep the local `Wooting/order.js` file private. It is deliberately absent from GitHub. The personal setup ZIP includes it. For your own build, create it locally with the single line `export const order = 'https://hub.wooting.io/order/view?order_nr=YOUR_ORDER_NUMBER'`.
 
 ## Windows setup
 

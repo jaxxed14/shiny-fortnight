@@ -3,7 +3,6 @@ import {order,initial,key,deliveryKey,inspectPage,resolveStage} from './stage.js
 const db=chrome.storage.local
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 const minutes=5
-let running
 async function alert(id,message) {
   if (await chrome.notifications.getPermissionLevel()!=='granted') throw Error()
   // Give every event a fresh ID so repeated tests aren't treated as updates.
@@ -13,112 +12,73 @@ async function alert(id,message) {
   })
 }
 
-// A queued check spans service-worker restarts. The session contains only the
-// waiting room details and the ID of a tab we created (if explicitly enabled).
-const session = chrome.storage.session
-chrome.tabs.onActivated.addListener(async ({tabId})=>{
-  const {room}=await session.get('room')
-  if(room?.id===tabId) await session.set({claimed:tabId})
-  if(room) await check('refresh',tabId)
-})
-
-async function scanTab(room){
-  const {id}=room || await chrome.tabs.create({url:order,active:false})
-  let claimed=false,keep=false
-  const protect=info=>{if(info.tabId===id) claimed=true}
-  chrome.tabs.onActivated.addListener(protect)
-  try {
-    let last,loaded=false
-    for(let i=0;i<22;i++){
-      await wait(1000)
-      const tab=await chrome.tabs.get(id)
-      if(tab.status!=='complete') continue
-      if(tab.url!==order && !tab.url?.startsWith(order+'&')) {
-        claimed=true
-        return {}
-      }
-      const [result]=await chrome.scripting.executeScript({target:{tabId:id},func:inspectPage,args:[order]})
-      const rows=result.result
-      if(rows?.queue){
-        keep=true
-        return {queue:rows.queue,id}
-      }
-      if(!Array.isArray(rows)) continue
-      loaded=true
-      const snapshot=JSON.stringify(rows)
-      if(rows.length && last===snapshot) return {rows}
-      last=snapshot
-    }
-    if(room && !loaded){
-      keep=true
-      return {transition:true,id}
-    }
-    return {}
-  } finally {
-    chrome.tabs.onActivated.removeListener(protect)
-    if(keep && claimed) await session.set({claimed:id})
-    if(!keep){
-      const tab=await chrome.tabs.get(id).catch(()=>null)
-      const saved=await session.get('claimed')
-      if(tab?.url===order && !tab.active && !claimed && !tab.pinned && saved.claimed!==id)
-        await chrome.tabs.remove(id).catch(()=>{})
-    }
-  }
+const session=chrome.storage.session
+function matches(url){
+  if(!url) return false
+  const u=new URL(url), target=new URL(order)
+  return u.origin===target.origin && u.pathname===target.pathname &&
+    u.searchParams.get('order_nr')===target.searchParams.get('order_nr')
 }
 
-async function hiddenScan(room) {
-  const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})
-  if(!contexts.length) await chrome.offscreen.createDocument({
-    url:'hidden.html',reasons:['DOM_SCRAPING'],
-    justification:'Read the shipment stage and preserve the waiting room without opening a tab.'
-  })
-  let keep=false
-  try {
-    const rows=await chrome.runtime.sendMessage({type:'scan',target:order})
-    if(rows?.queue || (room && rows?.loading)){
-      keep=true
-      return rows.queue ? {queue:rows.queue} : {transition:true}
+// Serialize lifecycle events with scans so simultaneous close/start/alarm
+// events cannot start two monitors or double-send the same change.
+let work=Promise.resolve()
+function run(task){
+  const result=work.then(task)
+  work=result.catch(()=>{})
+  return result
+}
+
+async function watch(reason,id){
+  const {paused}=await db.get('paused')
+  if(paused && reason!=='open') return
+  const {watchId}=await session.get('watchId')
+  if(id!=null && watchId!==id) return
+  let tab=watchId!=null ? await chrome.tabs.get(watchId).catch(()=>null) : null
+  if(tab && tab.status==='loading' && reason!=='open') return
+  // Sign-in redirects can leave the order route. Keep the same tab
+  // until it returns or is closed instead of opening a redirect loop.
+  if(tab && !matches(tab.url) && reason!=='open') return update([])
+  if(!tab){
+    const tabs=await chrome.tabs.query({pinned:true,url:'https://hub.wooting.io/order/view*'})
+    tab=tabs.find(t=>!t.incognito && matches(t.url))
+    if(!tab){
+      const windows=await chrome.windows.getAll({windowTypes:['normal']})
+      const win=windows.find(w=>!w.incognito)
+      if(!win) return
+      tab=await chrome.tabs.create({windowId:win.id,url:order,pinned:!paused,active:reason==='open'})
     }
-    return {rows,unavailable:rows?.unavailable}
-  } finally {
-    if(!keep) await chrome.offscreen.closeDocument()
+    if(!paused) await session.set({watchId:tab.id})
   }
-}
-
-// Read an existing order without reloading, clicking, or closing the user's tab.
-async function visibleStage(tabId){
-  const [tab]=tabId ? [await chrome.tabs.get(tabId)] :
-    await chrome.tabs.query({active:true,lastFocusedWindow:true,url:'https://hub.wooting.io/order/view*'})
-  if(!tab?.url || !tab.active) return
-  const url=new URL(tab.url)
-  if(url.origin!==new URL(order).origin || url.pathname!=='/order/view' ||
-     url.searchParams.get('order_nr')!==new URL(order).searchParams.get('order_nr')) return
-  let previous
-  for(let i=0;i<8;i++){
-    if(i) await wait(1000)
-    const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:inspectPage,args:[order]})
-    const rows=result.result
-    if(rows?.queue) return
-    const snapshot=JSON.stringify(rows)
-    if(Array.isArray(rows) && rows.length && previous===snapshot) return {rows}
-    previous=snapshot
-  }
-}
-
-// Retire only the background resource we own. Never close a user-opened order.
-async function releaseRoom(room){
-  if(!room.id){
-    await chrome.offscreen.closeDocument().catch(()=>{})
+  if(reason==='open'){
+    await chrome.tabs.update(tab.id,{active:true})
+    await chrome.windows.update(tab.windowId,{focused:true})
     return
   }
-  const tab=await chrome.tabs.get(room.id).catch(()=>null)
-  const {claimed}=await session.get('claimed')
-  if(tab?.url===order && !tab.active && !tab.pinned && claimed!==room.id)
-    await chrome.tabs.remove(room.id).catch(()=>{})
+  if(!tab.pinned || tab.autoDiscardable) await chrome.tabs.update(tab.id,{pinned:true,autoDiscardable:false})
+  if(tab.discarded){await chrome.tabs.reload(tab.id);return}
+  if(tab.status!=='complete' || !matches(tab.url)) return
+  // Recover the observer after an unpacked extension update.
+  if(reason==='start' || watchId!==tab.id)
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['reader.js']})
+  const read=async()=> (await chrome.scripting.executeScript({target:{tabId:tab.id},func:inspectPage,args:[order]}))[0]?.result
+  const rows=await read()
+  if(Array.isArray(rows) && rows.length){
+    await wait(500)
+    if(JSON.stringify(await read())!==JSON.stringify(rows)) return
+  }
+  await update(rows)
+  // Only refresh a confirmed order in the background. Never disturb a
+  // queue, login, loading screen or the user's active order controls.
+  if(reason==='alarm' && resolveStage(rows)){
+    const latest=await chrome.tabs.get(tab.id)
+    if(!latest.active && latest.status==='complete' && matches(latest.url))
+      await chrome.tabs.reload(tab.id)
+  }
 }
 
-async function update(source,tabId){
-  const {state={history:[]},allowTab=false}=await db.get(['state','allowTab'])
+async function update(rows){
+  const {state={history:[]}}=await db.get('state')
   if(state.version!==3){
     state.history=state.history.filter(item=>!/^place order on hold$/i.test(item.text))
     delete state.pending
@@ -127,36 +87,16 @@ async function update(source,tabId){
     state.version=3
     await chrome.notifications.clear('shipment')
   }
-  const {room}=await session.get('room')
-  const scan=(room ? room.id : allowTab)?scanTab:hiddenScan
-  let result
-  if(source) result=await visibleStage(tabId).catch(()=>null)
-  if(!result && source==='refresh') return
-  if(result && room) await releaseRoom(room)
-  if(!result) {
-    result=await scan(room).catch(()=>({}))
-    // A hidden session can still be queued after the visible order has loaded.
-    if(result.queue || result.transition){
-      const visible=await visibleStage().catch(()=>null)
-      if(visible){
-        await releaseRoom(result)
-        result=visible
-      }
-    }
-  }
+  const result={rows,queue:rows?.queue,transition:!!rows?.loading}
   if(result.queue || result.transition){
-    await session.set({room:result})
-    await chrome.alarms.create('shipment',{periodInMinutes:0.5})
-    await db.set({state:{...state,queued:result.queue || null,transition:!!result.transition,checked:Date.now(),failed:false,unavailable:false}})
+    if(result.queue) await session.set({room:{queue:result.queue}})
+    await db.set({state:{...state,queued:result.queue || null,transition:result.transition,checked:Date.now(),failed:false}})
     await chrome.action.setBadgeText({text:result.queue?'Q':''})
     return
   }
-  if(room || state.queued || state.transition){
-    await session.remove(['room','claimed'])
-    await chrome.alarms.create('shipment',{periodInMinutes:minutes})
-    delete state.queued
-    delete state.transition
-  }
+  await session.remove(['room'])
+  delete state.queued
+  delete state.transition
   const events=[]
   const current=resolveStage(result.rows)
   state.checked=Date.now()
@@ -202,30 +142,29 @@ async function update(source,tabId){
   await chrome.action.setBadgeBackgroundColor({color:'#ffbf42'})
   await chrome.action.setBadgeText({text:state.failed||state.pending||state.deliveryPending?'!':''})
 }
-function check(source,tabId){
-  if(running && source) return running.then(()=>check(source,tabId))
-  if(!running) running=update(source,tabId).finally(()=>{running=null})
-  return running
-}
 async function start(){
   await chrome.alarms.create('shipment',{periodInMinutes:minutes})
-  const {state}=await db.get('state')
-  if(state?.queued || state?.transition || state?.version!==3 || Date.now()-state.checked>=minutes*60000) await check()
+  await watch('start')
 }
+chrome.tabs.onRemoved.addListener((id,info)=>run(async()=>{
+  if((await session.get('watchId')).watchId!==id) return
+  await session.remove(['watchId','room'])
+  if(!info.isWindowClosing) await watch('closed')
+  else if((await chrome.windows.getAll({windowTypes:['normal']})).some(w=>!w.incognito)) await watch('closed')
+}))
+chrome.windows.onCreated.addListener(win=>{
+  if(win.type==='normal' && !win.incognito) return run(()=>watch('window'))
+})
 chrome.tabs.onUpdated.addListener((id,change,tab)=>{
-  if(change.status==='complete' && tab.active && tab.url?.split('#')[0]===order)
-    return check('refresh',id)
+  if(change.status==='complete' && (tab.pinned || matches(tab.url))) return run(()=>watch('page',id))
 })
-chrome.runtime.onInstalled.addListener(start)
-chrome.runtime.onStartup.addListener(start)
-chrome.alarms.onAlarm.addListener(a=>{if(a.name==='shipment') return check()})
-chrome.notifications.onClicked.addListener(id=>{
-  chrome.notifications.clear(id)
-  // Only the popup's explicit Open order link navigates to the site.
-})
+chrome.runtime.onInstalled.addListener(()=>run(start))
+chrome.runtime.onStartup.addListener(()=>run(start))
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='shipment') return run(()=>watch('alarm'))})
+chrome.notifications.onClicked.addListener(id=>chrome.notifications.clear(id))
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
-  if(m.type==='stageVisible' && s.frameId===0 && s.tab?.active && s.url?.split('#')[0]===order){
-    check('refresh',s.tab.id).then(()=>reply(true),()=>reply(false))
+  if(m.type==='stageVisible' && s.frameId===0 && s.tab && matches(s.url)){
+    run(()=>watch('page',s.tab.id)).then(()=>reply(true),()=>reply(false))
     return true
   }
   if(s.url!==chrome.runtime.getURL('popup.html')) return
@@ -233,12 +172,21 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
     phoneAlerts([],'Wooting 80HE+',true).then(reply,()=>reply('Phone test failed.'))
     return true
   }
-  async function act(){
+  run(async()=>{
     if(m.type==='test') return alert('test','Test alert · Shipment Watch is ready.')
-    if(m.type==='mode'){await db.set({allowTab:m.enabled===true});return}
-    await check('manual')
-  }
-  act().then(()=>reply(true),()=>reply(false))
+    if(m.type==='open') return watch('open')
+    if(m.type==='mode'){
+      const paused=m.enabled!==true
+      await db.set({paused})
+      if(paused){
+        await session.remove(['room'])
+        await chrome.action.setBadgeText({text:''})
+        return
+      }
+      return start()
+    }
+    if(m.type==='check') await watch('manual')
+  }).then(()=>reply(true),()=>reply(false))
   return true
 })
 

@@ -1,4 +1,4 @@
-80HE+ Shipment Watch 1.6.1 • Chrome 120 or newer
+80HE+ Shipment Watch 1.7.0 • Chrome 120 or newer
 
 This folder contains your order link. Keep it private.
 
@@ -15,33 +15,22 @@ SETUP
 2. Use Open order to sign in to Wooting Hub in this profile. Use English.
    Refresh the active order tab. Check now reads the displayed Current Stage
    directly from that tab, without refreshing it again.
-3. Test alert checks desktop notification permissions. Only Open order
-   opens the order for you. Clicking a notification dismisses it.
+3. Test alert checks desktop notification permissions. Open order focuses
+   the pinned tab. Clicking a notification dismisses it.
 
-WAITING ROOM
-If Current Stage is visible, Check now reads it even while Q is displayed.
-During a queue refresh the badge clears until the queue is confirmed again.
-Q means Wooting is busy. The popup shows position and estimated wait when
-available. The extension keeps the same page loaded, checks the existing
-page every 30 seconds, and lets Wooting refresh it. No fixed queue cutoff.
-Leave Chrome running. Exiting Chrome, reloading the extension, a browser
-discard, or a site-side session expiry can lose your position.
+LIVE WATCH
+One pinned tab monitors Current Stage and Estimated Delivery. Closing the
+tab reopens it while Chrome has a normal window. Uncheck Watch a pinned
+order tab in Check settings to pause, then close the tab if desired.
+The extension does not click order controls. It watches for changes and
+refreshes the same background tab every five minutes when a stage is
+readable. If the tab is active, refresh manually for server-side changes.
+Check now reads the displayed text. A ! badge means a read or alert failed.
 
-NORMAL CHECKS
-Checks run about every 5 minutes. Hidden mode uses a Chrome offscreen
-document. If Wooting blocks embedding or cannot access your session there,
-the ! badge indicates an incomplete check or pending alert. If needed,
-choose Check settings > Use a temporary background tab and Check now.
-In that mode leave the waiting tab open. The extension closes its temporary
-tab after a check unless you activate or pin it. Tab checks may appear in
-browser history. Mode changes apply to the next new check.
-
-The extension compares the visible text after "Current Stage:" on your
-order page, starting with "Shipment to our warehouse". Refreshing the
-active order tab triggers a check. Automatic background checks load a fresh
-copy, so the order does not have to remain open. If Wooting removes the
-label, the last known stage stays in history. No separate carrier websites
-are checked. Changes between checks can be missed.
+Q indicates the waiting room. Leave the pinned tab open to keep your
+place. Wooting refreshes the queue itself, with no extension timeout.
+Closing the tab or exiting Chrome can lose your place. If redirected to
+sign-in, log in and return to the order in that tab.
 
 ESTIMATED DELIVERY
 The first readable Estimated Delivery date or range is saved silently.
@@ -51,8 +40,8 @@ when the date is missing. Expected at Warehouse and queue wait times are
 separate from delivery. Up to 30 delivery estimates are kept locally.
 
 The extension reads the order page. It never presses order controls.
-It stores up to 30 status entries in this Chrome profile and uses no external
-notification service. Disable or remove the extension after delivery.
+It stores up to 30 status entries in this Chrome profile and optionally
+forwards alerts via Phone Relay to ntfy.sh. Disable or remove the extension after delivery.
 
 WINDOWS BANNERS
 Test alerts and shipment changes request Chrome's highest priority and

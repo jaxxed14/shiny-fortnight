@@ -20,6 +20,7 @@ async function render() {
   el('status').textContent = [
     'Auto · 5s · Checked '+new Date(s.checked).toLocaleTimeString(),
     s.trafficError && 'Traffic unavailable',
+    s.visitError && 'Session alerts unavailable',
     s.namesError && 'Names unavailable. Retry or reconnect.',
     s.aiError && 'Inbox unavailable. Retry or reconnect.',
     s.blocked && 'Allow Chrome notifications',
